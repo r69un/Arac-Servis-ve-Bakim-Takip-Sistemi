@@ -4,6 +4,16 @@ from bson import ObjectId
 from pymongo import MongoClient, ASCENDING, DESCENDING
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
+def _tarih_cevir(deger):
+    if isinstance(deger, datetime):
+        return deger
+    metin = str(deger or "").strip()
+    for fmt in ("%d.%m.%Y", "%Y-%m-%d", "%d/%m/%Y", "%Y/%m/%d"):
+        try:
+            return datetime.strptime(metin, fmt)
+        except ValueError:
+            pass
+    return None
 
 # MongoDB bağlantısını ve proje koleksiyonlarını yönetir.
 class VeritabaniYoneticisi:
@@ -89,7 +99,7 @@ class VeritabaniYoneticisi:
                 "marka": str(kayit.get("marka", "")).strip(),
                 "model": str(kayit.get("model", "")).strip(),
                 "sasi_no": str(kayit.get("sasi_numarasi", "")).strip().upper(),
-                "model_yili": kayit.get("model_yili"),
+                "yil": kayit.get("model_yili"),
             }
 
             try:
@@ -129,10 +139,11 @@ class VeritabaniYoneticisi:
                 "plaka": arac.get("plaka", arac_ref),
                 "musteri_id": arac.get("musteri_id", ""),
                 "musteri_adi": arac.get("musteri_adi", ""),
-                "tarih": kayit.get("islem_tarihi", ""),
-                "sonraki_bakim_tarihi": kayit.get("sonraki_bakim_tarihi", ""),
-                "islem_aciklamasi": kayit.get("islem_aciklamasi", ""),
-                "degisen_parcalar": kayit.get("degisen_parcalar", ""),
+                "tarih": _tarih_cevir(kayit.get("islem_tarihi", "")) or kayit.get("islem_tarihi", ""),
+                "sonraki_bakim": _tarih_cevir(kayit.get("sonraki_bakim_tarihi", "")) or kayit.get(
+                    "sonraki_bakim_tarihi", ""),
+                "islem_detayi": kayit.get("islem_aciklamasi", ""),
+                "degisen_parca": kayit.get("degisen_parcalar", ""),
                 "parca_ucreti": kayit.get("parca_ucreti", 0.0),
                 "iscilik_ucreti": kayit.get("iscilik_ucreti", 0.0),
                 "toplam_ucret": kayit.get("toplam_ucret", 0.0),
@@ -172,11 +183,15 @@ class VeritabaniYoneticisi:
         if arama.strip():
             sorgu.update(self._arama_deseni(arama, ["plaka", "musteri_adi", "islem_detayi", "degisen_parca", "durum"]))
         if baslangic or bitis:
-            sorgu["tarih"] = {}
+            tarih_sarti = {}
             if baslangic:
-                sorgu["tarih"]["$gte"] = baslangic
+                tarih_sarti["$gte"] = baslangic
             if bitis:
-                sorgu["tarih"]["$lte"] = bitis
+                tarih_sarti["$lte"] = bitis
+            sorgu["$or"] = [
+                {"tarih": tarih_sarti},
+                {"tarih": {"$type": "string"}},
+            ]
         if durum and durum != "Tümü":
             sorgu["durum"] = durum
         return list(self.bakim_kayitlari.find(sorgu).sort("tarih", DESCENDING))

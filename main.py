@@ -336,7 +336,7 @@ class AnaPencere(QMainWindow):
 
         self.hide()
         try:
-            giris = GirisPenceresi(None)
+            giris = GirisPenceresi()
             accepted = giris.exec_() == QDialog.Accepted
             giris.deleteLater()
         finally:
